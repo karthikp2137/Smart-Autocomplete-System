@@ -1,138 +1,11 @@
 #include <iostream>
 #include <fstream>
-#include <vector>
-#include <algorithm>
+#include <string>
 #include <limits>
-#include <cctype>
+
+#include "trie.h"
 
 using namespace std;
-
-class TrieNode {
-public:
-    TrieNode* children[26];
-    bool isEnd;
-    int frequency;
-
-    TrieNode() {
-        isEnd = false;
-        frequency = 0;
-
-        for (int i = 0; i < 26; i++) {
-            children[i] = nullptr;
-        }
-    }
-};
-
-class Trie {
-private:
-    TrieNode* root;
-
-    void dfs(TrieNode* node,
-             string current,
-             vector<pair<string, int>>& results) {
-
-        if (node->isEnd) {
-            results.push_back({current, node->frequency});
-        }
-
-        for (int i = 0; i < 26; i++) {
-            if (node->children[i] != nullptr) {
-                dfs(node->children[i],
-                    current + char('a' + i),
-                    results);
-            }
-        }
-    }
-
-public:
-    Trie() {
-        root = new TrieNode();
-    }
-
-    void insert(string word) {
-
-        TrieNode* curr = root;
-
-        for (char ch : word) {
-
-            ch = tolower(ch);
-
-            if (!isalpha(ch))
-                continue;
-
-            int idx = ch - 'a';
-
-            if (curr->children[idx] == nullptr) {
-                curr->children[idx] = new TrieNode();
-            }
-
-            curr = curr->children[idx];
-        }
-
-        curr->isEnd = true;
-    }
-
-    bool search(string word) {
-
-        TrieNode* curr = root;
-
-        for (char ch : word) {
-
-            ch = tolower(ch);
-
-            if (!isalpha(ch))
-                return false;
-
-            int idx = ch - 'a';
-
-            if (curr->children[idx] == nullptr) {
-                return false;
-            }
-
-            curr = curr->children[idx];
-        }
-
-        if (curr->isEnd) {
-            curr->frequency++;
-            return true;
-        }
-
-        return false;
-    }
-
-    vector<pair<string, int>> autocomplete(string prefix) {
-
-        TrieNode* curr = root;
-
-        for (char ch : prefix) {
-
-            ch = tolower(ch);
-
-            if (!isalpha(ch))
-                return {};
-
-            int idx = ch - 'a';
-
-            if (curr->children[idx] == nullptr) {
-                return {};
-            }
-
-            curr = curr->children[idx];
-        }
-
-        vector<pair<string, int>> results;
-
-        dfs(curr, prefix, results);
-
-        sort(results.begin(),
-             results.end(),
-             [](const auto& a, const auto& b) {
-                 return a.second > b.second;
-             });
-
-        return results;
-    }
-};
 
 int main() {
 
@@ -140,13 +13,24 @@ int main() {
 
     ifstream fin("dictionary.txt");
 
+    if (!fin.is_open()) {
+        cout << "Could not open dictionary.txt\n";
+        return 1;
+    }
+
     string word;
+    int uniqueWords = 0;
 
     while (fin >> word) {
-        trie.insert(word);
+        if (trie.insert(word))
+            uniqueWords++;
     }
 
     fin.close();
+
+    cout << "Unique words loaded: " << uniqueWords << "\n";
+
+    trie.loadFrequencies("frequencies.txt");
 
     int choice;
 
@@ -162,6 +46,10 @@ int main() {
         cout << "Enter Choice: ";
 
         if (!(cin >> choice)) {
+
+            // Input has ended (Ctrl+Z), so stop instead of looping forever.
+            if (cin.eof())
+                return 0;
 
             cout << "\nInvalid input! Please enter a number.\n";
 
@@ -182,10 +70,15 @@ int main() {
             cout << "\nEnter word: ";
             cin >> word;
 
-            if (trie.search(word))
+            if (trie.search(word)) {
                 cout << "Word Found\n";
-            else
+
+                if (!trie.saveFrequencies("frequencies.txt"))
+                    cout << "Could not save frequencies.txt\n";
+            }
+            else {
                 cout << "Word Not Found\n";
+            }
 
             break;
         }
@@ -195,7 +88,17 @@ int main() {
             cout << "\nEnter new word: ";
             cin >> word;
 
-            trie.insert(word);
+            word = cleanWord(word);
+
+            if (word.empty()) {
+                cout << "Please use letters a-z\n";
+                break;
+            }
+
+            if (!trie.insert(word)) {
+                cout << "Word Already Exists\n";
+                break;
+            }
 
             ofstream fout("dictionary.txt", ios::app);
 
